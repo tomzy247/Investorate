@@ -1,146 +1,173 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/tokens/metrics_colors.dart';
 import '../../../core/tokens/metrics_spacing.dart';
+import '../../../core/widgets/metrics_snackbar.dart';
 import '../../../core/widgets/metrics_text.dart';
+import 'widgets/metrics_settings_group.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
+  static String textSizeLabel(double scale) {
+    if (scale <= 0.95) return 'Small';
+    if (scale <= 1.05) return 'Default';
+    if (scale <= 1.2) return 'Large';
+    return 'Extra large';
+  }
+
+  static String appearanceLabel(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.system => 'System',
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
     final settings = ref.watch(settingsProvider);
     final auth = ref.watch(authProvider);
+    final categoryCount = auth.categories.length;
+    final categoriesTrailing = categoryCount == 0
+        ? 'None selected'
+        : categoryCount == 1
+            ? '1 selected'
+            : '$categoryCount selected';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const MetricsText(
-          'Settings',
-          variant: MetricsTextVariant.headlineSmall,
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(MetricsSpacing.lg),
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const MetricsText('Categories'),
-            subtitle: MetricsText(
-              auth.categories.isEmpty
-                  ? 'None selected'
-                  : auth.categories.join(', '),
-              tone: MetricsTextTone.secondary,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/categories?from=settings'),
-          ),
-          const Divider(),
-          const MetricsText(
-            'Appearance',
-            variant: MetricsTextVariant.titleMedium,
-          ),
-          const SizedBox(height: MetricsSpacing.sm),
-          SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(
-                value: ThemeMode.system,
-                label: MetricsText('System', variant: MetricsTextVariant.labelLarge),
-              ),
-              ButtonSegment(
-                value: ThemeMode.light,
-                label: MetricsText('Light', variant: MetricsTextVariant.labelLarge),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                label: MetricsText('Dark', variant: MetricsTextVariant.labelLarge),
-              ),
-            ],
-            selected: {settings.themeMode},
-            onSelectionChanged: (value) {
-              ref.read(settingsProvider.notifier).setThemeMode(value.first);
-            },
-          ),
-          const SizedBox(height: MetricsSpacing.lg),
-          const MetricsText(
-            'Text size',
-            variant: MetricsTextVariant.titleMedium,
-          ),
-          Slider(
-            value: settings.textScale,
-            min: 0.9,
-            max: 1.3,
-            divisions: 4,
-            label: settings.textScale.toStringAsFixed(2),
-            onChanged: (value) {
-              ref.read(settingsProvider.notifier).setTextScale(value);
-            },
-          ),
-          const SizedBox(height: MetricsSpacing.md),
-          const MetricsText(
-            'Card snap mode',
-            variant: MetricsTextVariant.titleMedium,
-          ),
-          const SizedBox(height: MetricsSpacing.sm),
-          Wrap(
-            spacing: MetricsSpacing.sm,
-            children: [
-              for (final mode in ['free', 'gentle', 'card'])
-                ChoiceChip(
-                  label: MetricsText(
-                    mode[0].toUpperCase() + mode.substring(1),
-                    variant: MetricsTextVariant.labelMedium,
+      backgroundColor: colors.bgCanvas,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: MetricsSpacing.xs),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back',
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/profile');
+                      }
+                    },
+                    icon: Icon(Icons.arrow_back, color: colors.iconPrimary),
                   ),
-                  selected: settings.snapMode == mode,
-                  onSelected: (_) =>
-                      ref.read(settingsProvider.notifier).setSnapMode(mode),
-                ),
-            ],
-          ),
-          const Divider(height: MetricsSpacing.xxxl),
-          const MetricsText(
-            'Notifications',
-            variant: MetricsTextVariant.titleMedium,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const MetricsText('Breaking news'),
-            value: settings.notifyBreaking,
-            onChanged: (value) =>
-                ref.read(settingsProvider.notifier).setNotifyBreaking(value),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const MetricsText('Morning Top 10'),
-            value: settings.notifyMorning,
-            onChanged: (value) =>
-                ref.read(settingsProvider.notifier).setNotifyMorning(value),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const MetricsText('New episodes of followed shows'),
-            value: settings.notifyPodcast,
-            onChanged: (value) =>
-                ref.read(settingsProvider.notifier).setNotifyPodcast(value),
-          ),
-          const Divider(height: MetricsSpacing.xxxl),
-          const MetricsText(
-            'Video',
-            variant: MetricsTextVariant.titleMedium,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const MetricsText('Data saver'),
-            subtitle: const MetricsText(
-              'Autoplay videos only on Wi-Fi',
-              tone: MetricsTextTone.secondary,
+                  const MetricsText(
+                    'Settings',
+                    variant: MetricsTextVariant.headlineSmall,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ],
+              ),
             ),
-            value: settings.dataSaver,
-            onChanged: (value) =>
-                ref.read(settingsProvider.notifier).setDataSaver(value),
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: MetricsSpacing.xxxl),
+                children: [
+                  const MetricsSettingsSectionHeader(label: 'PERSONALISE'),
+                  MetricsSettingsSectionCard(
+                    children: [
+                      MetricsSettingsTile(
+                        title: 'Categories',
+                        trailingValue: categoriesTrailing,
+                        onTap: () => context.push('/categories?from=settings'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MetricsSpacing.xxl),
+                  const MetricsSettingsSectionHeader(label: 'NOTIFICATIONS'),
+                  MetricsSettingsSectionCard(
+                    children: [
+                      MetricsSettingsTile(
+                        title: 'Notifications',
+                        subtitle: 'Breaking news, Top 10, episodes',
+                        onTap: () => context.push('/settings/notifications'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MetricsSpacing.xxl),
+                  const MetricsSettingsSectionHeader(label: 'DISPLAY'),
+                  MetricsSettingsSectionCard(
+                    children: [
+                      MetricsSettingsTile(
+                        title: 'Text size',
+                        trailingValue: textSizeLabel(settings.textScale),
+                        onTap: () => context.push('/settings/display'),
+                      ),
+                      const MetricsSettingsDivider(),
+                      MetricsSettingsTile(
+                        title: 'Appearance',
+                        trailingValue: appearanceLabel(settings.themeMode),
+                        onTap: () => context.push('/settings/display'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: MetricsSpacing.xxl),
+                  const MetricsSettingsSectionHeader(label: 'DATA'),
+                  MetricsSettingsSectionCard(
+                    children: [
+                      MetricsSettingsTile(
+                        title: 'Data saver',
+                        subtitle: 'Lower image quality on mobile data',
+                        trailing: Switch.adaptive(
+                          value: settings.dataSaver,
+                          onChanged: (value) => ref
+                              .read(settingsProvider.notifier)
+                              .setDataSaver(value),
+                        ),
+                      ),
+                      const MetricsSettingsDivider(),
+                      if (kDebugMode) ...[
+                        const MetricsSettingsDivider(),
+                        MetricsSettingsTile(
+                          title: 'HTTP inspector (Chucker)',
+                          subtitle: 'Log API calls and open the Chucker UI',
+                          trailing: Switch.adaptive(
+                            value: ref.watch(chuckerInspectorEnabledProvider),
+                            onChanged: (value) => ref
+                                .read(chuckerInspectorEnabledProvider.notifier)
+                                .setEnabled(value),
+                          ),
+                        ),
+                      ],
+                      const MetricsSettingsDivider(),
+                      MetricsSettingsTile(
+                        title: 'Demo podcasts & videos',
+                        subtitle:
+                            'Use sample content when the API returns nothing',
+                        trailing: Switch.adaptive(
+                          value: ref.watch(mockContentEnabledProvider),
+                          onChanged: (value) async {
+                            await ref
+                                .read(mockContentEnabledProvider.notifier)
+                                .setEnabled(value);
+                            if (context.mounted) {
+                              showMetricsSnackBar(
+                                context,
+                                value
+                                    ? 'Demo content is on.'
+                                    : 'Using API only for podcasts and videos.',
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

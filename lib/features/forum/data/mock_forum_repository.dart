@@ -30,10 +30,12 @@ class MockForumRepository implements ForumRepository {
     required bool followingOnly,
     required Set<String> followedIds,
     required Set<String> blockedIds,
+    required Set<String> hiddenPostIds,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 180));
     final feed = _posts.where((post) {
       if (post.isReply) return false;
+      if (hiddenPostIds.contains(post.id)) return false;
       if (blockedIds.contains(post.authorId)) return false;
       if (followingOnly &&
           post.authorId != currentForumUserId &&
@@ -76,6 +78,15 @@ class MockForumRepository implements ForumRepository {
   }
 
   @override
+  Future<List<ForumPost>> fetchUserReplies(String userId) async {
+    final replies = _posts
+        .where((post) => post.authorId == userId && post.isReply)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return replies;
+  }
+
+  @override
   Future<ForumPost> createPost({
     required String authorId,
     required String body,
@@ -98,6 +109,24 @@ class MockForumRepository implements ForumRepository {
     return post;
   }
 
+  String _threadRootId(String postId) {
+    var id = postId;
+    for (var guard = 0; guard < 32; guard++) {
+      final post = _posts.firstWhere((item) => item.id == id);
+      if (post.replyToId == null) return id;
+      id = post.replyToId!;
+    }
+    return postId;
+  }
+
+  void _incrementReplyCount(String postId) {
+    final index = _posts.indexWhere((post) => post.id == postId);
+    if (index < 0) return;
+    _posts[index] = _posts[index].copyWith(
+      replyCount: _posts[index].replyCount + 1,
+    );
+  }
+
   @override
   Future<ForumPost> createReply({
     required String authorId,
@@ -115,11 +144,10 @@ class MockForumRepository implements ForumRepository {
       replyToId: postId,
     );
     _posts.add(reply);
-    final index = _posts.indexWhere((post) => post.id == postId);
-    if (index >= 0) {
-      _posts[index] = _posts[index].copyWith(
-        replyCount: _posts[index].replyCount + 1,
-      );
+    _incrementReplyCount(postId);
+    final rootId = _threadRootId(postId);
+    if (rootId != postId) {
+      _incrementReplyCount(rootId);
     }
     await _persistLocal();
     return reply;

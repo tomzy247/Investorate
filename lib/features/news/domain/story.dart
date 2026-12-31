@@ -2,10 +2,15 @@ import '../../../core/models/category.dart';
 import '../../../core/widgets/reaction_row.dart';
 
 class KeyNumber {
-  const KeyNumber({required this.label, required this.value});
+  const KeyNumber({
+    required this.label,
+    required this.value,
+    this.changePercent,
+  });
 
   final String label;
   final String value;
+  final double? changePercent;
 }
 
 class Story {

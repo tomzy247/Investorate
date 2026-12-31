@@ -25,7 +25,7 @@ class MetricsTickerChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.bgSubtle,
-        borderRadius: MetricsRadius.fullAll,
+        borderRadius: BorderRadius.circular(MetricsRadius.sm),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -39,14 +39,14 @@ class MetricsTickerChip extends StatelessWidget {
               ticker,
               variant: MetricsTextVariant.labelMedium,
               tone: MetricsTextTone.primary,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
             const SizedBox(width: MetricsSpacing.xs),
             MetricsText(
               '${positive ? '▲' : '▼'} $changeLabel',
               variant: MetricsTextVariant.labelMedium,
               tone: positive ? MetricsTextTone.gain : MetricsTextTone.loss,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ],
         ),

@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:chucker_flutter/chucker_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -8,18 +11,27 @@ import '../core/analytics/app_analytics.dart';
 import '../core/storage/app_prefs.dart';
 import '../core/widgets/reaction_row.dart';
 import '../core/models/category.dart';
+import '../core/network/api_exception.dart';
+import '../features/auth/data/auth_api_service.dart';
 import '../features/auth/domain/auth_session.dart';
-import '../features/news/data/mock_news_repository.dart';
+import '../core/network/metrics_http_client.dart';
+import '../core/network/nairametrics_api_client.dart';
+import '../features/media/data/media_api_service.dart';
+import '../features/news/data/api_news_repository.dart';
 import '../features/news/data/news_repository.dart';
 import '../features/news/domain/story.dart';
+import '../features/podcasts/data/api_podcast_repository.dart';
 import '../features/podcasts/data/mock_podcast_repository.dart';
 import '../features/podcasts/data/podcast_repository.dart';
 import '../features/podcasts/domain/podcast.dart';
+import '../features/shell/data/api_config_repository.dart';
 import '../features/shell/data/config_repository.dart';
 import '../features/shell/domain/app_config.dart';
 import '../features/forum/data/forum_repository.dart';
 import '../features/forum/data/mock_forum_repository.dart';
 import '../features/forum/domain/forum.dart';
+import '../features/auth/data/social_sign_in_service.dart';
+import '../features/videos/data/api_video_repository.dart';
 import '../features/videos/data/mock_video_repository.dart';
 import '../features/videos/data/video_repository.dart';
 import '../features/videos/domain/video.dart';
@@ -28,17 +40,94 @@ final prefsProvider = Provider<AppPrefs>((ref) {
   throw UnimplementedError('prefsProvider must be overridden in main()');
 });
 
-final newsRepositoryProvider = Provider<NewsRepository>(
-  (ref) => MockNewsRepository(),
+final chuckerInspectorEnabledProvider =
+    NotifierProvider<ChuckerInspectorEnabledNotifier, bool>(
+  ChuckerInspectorEnabledNotifier.new,
 );
 
-final podcastRepositoryProvider = Provider<PodcastRepository>(
-  (ref) => MockPodcastRepository(),
+class ChuckerInspectorEnabledNotifier extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsProvider).chuckerInspectorEnabled;
+
+  Future<void> setEnabled(bool value) async {
+    await ref.read(prefsProvider).setChuckerInspectorEnabled(value);
+    state = value;
+    ref.invalidate(metricsHttpClientProvider);
+    ref.invalidate(apiClientProvider);
+  }
+}
+
+final metricsHttpClientProvider = Provider<http.Client>((ref) {
+  final enabled = ref.watch(chuckerInspectorEnabledProvider);
+  final client = createMetricsHttpClient(
+    chuckerEnabled: enabled && (kDebugMode || ChuckerFlutter.showOnRelease),
+  );
+  ref.onDispose(client.close);
+  return client;
+});
+
+final apiClientProvider = Provider<NairametricsApiClient>((ref) {
+  return NairametricsApiClient(
+    ref.watch(prefsProvider),
+    httpClient: ref.watch(metricsHttpClientProvider),
+  );
+});
+
+final authApiProvider = Provider<AuthApiService>((ref) {
+  return AuthApiService(
+    ref.watch(apiClientProvider),
+    ref.watch(prefsProvider),
+  );
+});
+
+final mediaApiProvider = Provider<MediaApiService>((ref) {
+  return MediaApiService(
+    ref.watch(apiClientProvider),
+    ref.watch(prefsProvider),
+  );
+});
+
+final newsRepositoryProvider = Provider<NewsRepository>((ref) {
+  return ApiNewsRepository(ref.watch(apiClientProvider));
+});
+
+final mockContentEnabledProvider =
+    NotifierProvider<MockContentEnabledNotifier, bool>(
+  MockContentEnabledNotifier.new,
 );
 
-final videoRepositoryProvider = Provider<VideoRepository>(
-  (ref) => MockVideoRepository(),
+class MockContentEnabledNotifier extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsProvider).mockContentEnabled;
+
+  Future<void> setEnabled(bool value) async {
+    await ref.read(prefsProvider).setMockContentEnabled(value);
+    state = value;
+    ref.invalidate(showsProvider);
+    ref.invalidate(podcastEpisodesProvider);
+    ref.invalidate(videoFeedProvider);
+  }
+}
+
+final podcastRepositoryProvider = Provider<PodcastRepository>((ref) {
+  return ApiPodcastRepository(
+    ref.watch(apiClientProvider),
+    MockPodcastRepository(),
+    useMockFallback: ref.watch(mockContentEnabledProvider),
+  );
+});
+
+final socialSignInProvider = Provider<SocialSignInService>(
+  (ref) => SocialSignInService(),
 );
+
+final videoRepositoryProvider = Provider<VideoRepository>((ref) {
+  return ApiVideoRepository(
+    ref.watch(apiClientProvider),
+    MockVideoRepository(),
+    useMockFallback: ref.watch(mockContentEnabledProvider),
+  );
+});
 
 final forumRepositoryProvider = Provider<ForumRepository>((ref) {
   ref.watch(authProvider);
@@ -47,9 +136,9 @@ final forumRepositoryProvider = Provider<ForumRepository>((ref) {
 
 final analyticsProvider = Provider<AppAnalytics>((ref) => AppAnalytics());
 
-final configRepositoryProvider = Provider<ConfigRepository>(
-  (ref) => MockConfigRepository(),
-);
+final configRepositoryProvider = Provider<ConfigRepository>((ref) {
+  return ApiConfigRepository(ref.watch(apiClientProvider));
+});
 
 final videoFeedProvider = FutureProvider<List<NmtvVideo>>((ref) {
   return ref.watch(videoRepositoryProvider).fetchFeed();
@@ -71,6 +160,7 @@ final forumFeedProvider = FutureProvider<List<ForumPost>>((ref) {
         followingOnly: ref.watch(forumFollowingOnlyProvider),
         followedIds: engagement.followedIds,
         blockedIds: engagement.blockedIds,
+        hiddenPostIds: engagement.reportedIds,
       );
 });
 
@@ -95,16 +185,23 @@ final forumUserPostsProvider =
   return ref.watch(forumRepositoryProvider).fetchUserPosts(id);
 });
 
+final forumUserRepliesProvider =
+    FutureProvider.family<List<ForumPost>, String>((ref, id) {
+  return ref.watch(forumRepositoryProvider).fetchUserReplies(id);
+});
+
 final remoteConfigProvider = FutureProvider<AppRemoteConfig>((ref) {
   return ref.watch(configRepositoryProvider).fetch();
 });
 
 class AuthNotifier extends Notifier<AuthSession> {
   AppPrefs get _prefs => ref.read(prefsProvider);
+  AuthApiService get _authApi => ref.read(authApiProvider);
 
   @override
   AuthSession build() {
     final prefs = ref.watch(prefsProvider);
+    Future.microtask(_restoreRemoteSession);
     return AuthSession(
       isSignedIn: prefs.isSignedIn,
       isGuest: prefs.isGuest,
@@ -112,6 +209,72 @@ class AuthNotifier extends Notifier<AuthSession> {
       email: prefs.email,
       categories: prefs.categories,
     );
+  }
+
+  Future<void> _restoreRemoteSession() async {
+    if (_prefs.accessToken == null) return;
+    try {
+      final profile = await _authApi.fetchMe();
+      await _applyProfile(profile);
+    } catch (_) {
+      await _prefs.clearTokens();
+    }
+  }
+
+  Future<void> _applyProfile(MeProfile profile) async {
+    if (profile.email != null) {
+      await _prefs.setEmail(profile.email);
+    }
+    await _prefs.setSignedIn(true);
+    await _prefs.setGuest(false);
+    final categories = profile.categoryLabels.isNotEmpty
+        ? profile.categoryLabels
+        : _prefs.categories;
+    if (profile.categoryLabels.isNotEmpty) {
+      await _prefs.setCategories(profile.categoryLabels);
+    }
+    final onboarding = _prefs.onboardingComplete ||
+        categories.isNotEmpty ||
+        !profile.needsCategoryStep;
+    if (onboarding && !_prefs.onboardingComplete) {
+      await _prefs.setOnboardingComplete(true);
+    }
+    state = AuthSession(
+      isSignedIn: true,
+      isGuest: false,
+      onboardingComplete: onboarding,
+      email: profile.email ?? _prefs.email,
+      categories: categories,
+    );
+  }
+
+  Future<EmailCodeSent> sendEmailCode(String email) => _authApi.startEmail(email);
+
+  Future<void> verifyEmailCode({
+    required String email,
+    required String code,
+  }) async {
+    final profile = await _authApi.verifyEmail(email, code);
+    await _applyProfile(profile);
+  }
+
+  Future<void> signInWithGoogle() async {
+    final tokens =
+        await ref.read(socialSignInProvider).signInWithGoogle();
+    final profile = await _authApi.signInWithGoogle(tokens.idToken);
+    await _applyProfile(profile);
+  }
+
+  Future<void> signInWithApple() async {
+    final tokens = await ref.read(socialSignInProvider).signInWithApple();
+    final profile = await _authApi.signInWithApple(
+      identityToken: tokens.identityToken,
+      authorizationCode: tokens.authorizationCode,
+      nonce: tokens.rawNonce,
+      givenName: tokens.givenName,
+      familyName: tokens.familyName,
+    );
+    await _applyProfile(profile);
   }
 
   Future<void> continueAsGuest() async {
@@ -137,6 +300,9 @@ class AuthNotifier extends Notifier<AuthSession> {
   }
 
   Future<void> saveCategories(List<String> categories) async {
+    if (state.isSignedIn && _prefs.accessToken != null) {
+      await _authApi.setCategories(categories);
+    }
     await _prefs.setCategories(categories);
     await _prefs.setOnboardingComplete(true);
     state = state.copyWith(
@@ -146,6 +312,7 @@ class AuthNotifier extends Notifier<AuthSession> {
   }
 
   Future<void> signOut() async {
+    await _authApi.signOut();
     await _prefs.setSignedIn(false);
     await _prefs.setGuest(true);
     await _prefs.setEmail(null);
@@ -157,6 +324,13 @@ class AuthNotifier extends Notifier<AuthSession> {
   }
 
   Future<void> deleteAccount() async {
+    if (_prefs.accessToken != null) {
+      try {
+        await _authApi.deleteAccount();
+      } on ApiException {
+        rethrow;
+      }
+    }
     await _prefs.clearAccount();
     await _prefs.setOnboardingComplete(false);
     state = const AuthSession(
@@ -177,6 +351,12 @@ class SettingsState {
     required this.notifyBreaking,
     required this.notifyMorning,
     required this.notifyPodcast,
+    required this.notifyVideos,
+    required this.notifyNewPodcasts,
+    required this.notifyCategories,
+    required this.quietHoursEnabled,
+    required this.quietHoursStartMinutes,
+    required this.quietHoursEndMinutes,
     required this.dataSaver,
   });
 
@@ -186,6 +366,12 @@ class SettingsState {
   final bool notifyBreaking;
   final bool notifyMorning;
   final bool notifyPodcast;
+  final bool notifyVideos;
+  final bool notifyNewPodcasts;
+  final bool notifyCategories;
+  final bool quietHoursEnabled;
+  final int quietHoursStartMinutes;
+  final int quietHoursEndMinutes;
   final bool dataSaver;
 
   SettingsState copyWith({
@@ -195,6 +381,12 @@ class SettingsState {
     bool? notifyBreaking,
     bool? notifyMorning,
     bool? notifyPodcast,
+    bool? notifyVideos,
+    bool? notifyNewPodcasts,
+    bool? notifyCategories,
+    bool? quietHoursEnabled,
+    int? quietHoursStartMinutes,
+    int? quietHoursEndMinutes,
     bool? dataSaver,
   }) {
     return SettingsState(
@@ -204,6 +396,13 @@ class SettingsState {
       notifyBreaking: notifyBreaking ?? this.notifyBreaking,
       notifyMorning: notifyMorning ?? this.notifyMorning,
       notifyPodcast: notifyPodcast ?? this.notifyPodcast,
+      notifyVideos: notifyVideos ?? this.notifyVideos,
+      notifyNewPodcasts: notifyNewPodcasts ?? this.notifyNewPodcasts,
+      notifyCategories: notifyCategories ?? this.notifyCategories,
+      quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+      quietHoursStartMinutes:
+          quietHoursStartMinutes ?? this.quietHoursStartMinutes,
+      quietHoursEndMinutes: quietHoursEndMinutes ?? this.quietHoursEndMinutes,
       dataSaver: dataSaver ?? this.dataSaver,
     );
   }
@@ -212,9 +411,7 @@ class SettingsState {
 class SettingsNotifier extends Notifier<SettingsState> {
   AppPrefs get _prefs => ref.read(prefsProvider);
 
-  @override
-  SettingsState build() {
-    final prefs = ref.watch(prefsProvider);
+  SettingsState _fromPrefs(AppPrefs prefs) {
     return SettingsState(
       themeMode: switch (prefs.themeMode) {
         'light' => ThemeMode.light,
@@ -226,8 +423,24 @@ class SettingsNotifier extends Notifier<SettingsState> {
       notifyBreaking: prefs.notifyBreaking,
       notifyMorning: prefs.notifyMorning,
       notifyPodcast: prefs.notifyPodcast,
+      notifyVideos: prefs.notifyVideos,
+      notifyNewPodcasts: prefs.notifyNewPodcasts,
+      notifyCategories: prefs.notifyCategories,
+      quietHoursEnabled: prefs.quietHoursEnabled,
+      quietHoursStartMinutes: prefs.quietHoursStartMinutes,
+      quietHoursEndMinutes: prefs.quietHoursEndMinutes,
       dataSaver: prefs.dataSaver,
     );
+  }
+
+  void reloadFromPrefs() {
+    state = _fromPrefs(_prefs);
+  }
+
+  @override
+  SettingsState build() {
+    ref.watch(prefsProvider);
+    return _fromPrefs(_prefs);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -252,17 +465,47 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
   Future<void> setNotifyBreaking(bool value) async {
     await _prefs.setNotifyBreaking(value);
-    state = state.copyWith(notifyBreaking: value);
+    reloadFromPrefs();
   }
 
   Future<void> setNotifyMorning(bool value) async {
     await _prefs.setNotifyMorning(value);
-    state = state.copyWith(notifyMorning: value);
+    reloadFromPrefs();
   }
 
   Future<void> setNotifyPodcast(bool value) async {
     await _prefs.setNotifyPodcast(value);
-    state = state.copyWith(notifyPodcast: value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setNotifyVideos(bool value) async {
+    await _prefs.setNotifyVideos(value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setNotifyNewPodcasts(bool value) async {
+    await _prefs.setNotifyNewPodcasts(value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setNotifyCategories(bool value) async {
+    await _prefs.setNotifyCategories(value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setQuietHoursEnabled(bool value) async {
+    await _prefs.setQuietHoursEnabled(value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setQuietHoursStartMinutes(int value) async {
+    await _prefs.setQuietHoursStartMinutes(value);
+    reloadFromPrefs();
+  }
+
+  Future<void> setQuietHoursEndMinutes(int value) async {
+    await _prefs.setQuietHoursEndMinutes(value);
+    reloadFromPrefs();
   }
 
   Future<void> setDataSaver(bool value) async {
@@ -307,10 +550,16 @@ class EngagementNotifier extends Notifier<StoryEngagement> {
     final auth = ref.read(authProvider);
     if (!auth.isSignedIn) return false;
     final next = {...state.savedIds};
-    if (!next.add(storyId)) {
+    final savedAt = {..._prefs.savedStorySavedAtEpochMs};
+    final added = next.add(storyId);
+    if (!added) {
       next.remove(storyId);
+      savedAt.remove(storyId);
+    } else {
+      savedAt[storyId] = DateTime.now().millisecondsSinceEpoch;
     }
     await _prefs.setSavedStoryIds(next.toList());
+    await _prefs.setSavedStorySavedAtEpochMs(savedAt);
     state = state.copyWith(savedIds: next);
     return true;
   }
@@ -371,6 +620,20 @@ class VideoEngagementNotifier extends Notifier<VideoEngagement> {
       savedIds: prefs.savedVideoIds.toSet(),
       likedIds: prefs.likedVideoIds.toSet(),
     );
+  }
+
+  Future<bool> ensureSaved(String videoId) async {
+    if (!ref.read(authProvider).isSignedIn) return false;
+    if (state.savedIds.contains(videoId)) return true;
+    final next = {...state.savedIds, videoId};
+    await _prefs.setSavedVideoIds(next.toList());
+    state = state.copyWith(savedIds: next);
+    ref.read(analyticsProvider).track(
+          'video_save',
+          tab: 'videos',
+          properties: {'video_id': videoId},
+        );
+    return true;
   }
 
   Future<bool> toggleSave(String videoId) async {
@@ -516,6 +779,10 @@ final showsProvider = FutureProvider<List<PodcastShow>>((ref) {
   return ref.watch(podcastRepositoryProvider).fetchShows();
 });
 
+final podcastEpisodesProvider = FutureProvider<List<PodcastEpisode>>((ref) {
+  return ref.watch(podcastRepositoryProvider).fetchEpisodes();
+});
+
 class FollowedShowsNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() {
@@ -580,6 +847,7 @@ class PlayerState {
 
 class PlayerNotifier extends Notifier<PlayerState> {
   late final AudioPlayer _player;
+  DateTime? _lastProgressSync;
 
   @override
   PlayerState build() {
@@ -593,7 +861,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
       state = state.copyWith(position: position);
       final episode = state.episode;
       if (episode != null) {
-        ref.read(prefsProvider).setListenPosition(episode.id, position.inSeconds);
+        ref
+            .read(prefsProvider)
+            .setListenPosition(episode.id, position.inSeconds);
+        _maybeSyncProgress(position.inSeconds);
       }
     });
     _player.durationStream.listen((duration) {
@@ -606,28 +877,81 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   Future<void> playEpisode(PodcastEpisode episode, PodcastShow show) async {
-    final resumeAt = ref.read(prefsProvider).listenPosition(episode.id);
+    var audioUrl = episode.audioUrl;
+    var resumeAt = ref.read(prefsProvider).listenPosition(episode.id);
+    final mediaId = episode.mediaId;
+    if (mediaId != null && mediaId.isNotEmpty) {
+      try {
+        final media = ref.read(mediaApiProvider);
+        final play = await media.fetchPlay(mediaId);
+        if (play.url.isNotEmpty) audioUrl = play.url;
+        if (play.positionSeconds > 0) {
+          resumeAt = play.positionSeconds;
+        } else {
+          final remote = await media.fetchProgress(mediaId);
+          if (remote > 0) resumeAt = remote;
+        }
+      } catch (_) {}
+    }
+
+    final durationSec = episode.durationSeconds;
     state = state.copyWith(
       episode: episode,
       show: show,
-      duration: Duration(seconds: episode.durationSeconds),
+      duration: Duration(seconds: durationSec),
     );
+  _lastProgressSync = null;
     try {
-      await _player.setUrl(episode.audioUrl);
+      await _player.setUrl(audioUrl);
       if (resumeAt > 0) {
         await _player.seek(Duration(seconds: resumeAt));
       }
       await _player.play();
     } catch (_) {
-      // Keep UI state even if the demo audio URL cannot load.
+      // Keep UI state even if the audio URL cannot load.
       state = state.copyWith(playing: true);
     }
+  }
+
+  void _maybeSyncProgress(int positionSec) {
+    final episode = state.episode;
+    final mediaId = episode?.mediaId;
+    if (mediaId == null || mediaId.isEmpty || !state.playing) return;
+    if (!ref.read(authProvider).isSignedIn) return;
+    final now = DateTime.now();
+    if (_lastProgressSync != null &&
+        now.difference(_lastProgressSync!).inSeconds < 15) {
+      return;
+    }
+    _lastProgressSync = now;
+    final durationSec = state.duration.inSeconds;
+    ref.read(mediaApiProvider).saveProgress(
+          mediaId,
+          positionSec: positionSec,
+          durationSec: durationSec > 0 ? durationSec : null,
+        );
+  }
+
+  Future<void> _flushProgress() async {
+    final episode = state.episode;
+    final mediaId = episode?.mediaId;
+    if (mediaId == null || mediaId.isEmpty) return;
+    if (!ref.read(authProvider).isSignedIn) return;
+    final positionSec = state.position.inSeconds;
+    final durationSec = state.duration.inSeconds;
+    await ref.read(mediaApiProvider).saveProgress(
+          mediaId,
+          positionSec: positionSec,
+          durationSec: durationSec > 0 ? durationSec : null,
+        );
+    _lastProgressSync = DateTime.now();
   }
 
   Future<void> toggle() async {
     if (state.playing) {
       await _player.pause();
       state = state.copyWith(playing: false);
+      await _flushProgress();
     } else {
       await _player.play();
       state = state.copyWith(playing: true);
@@ -643,6 +967,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> seek(Duration position) async {
     await _player.seek(position);
     state = state.copyWith(position: position);
+    await _flushProgress();
   }
 
   Future<void> skip(int seconds) async {
@@ -663,6 +988,59 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
 final playerProvider =
     NotifierProvider<PlayerNotifier, PlayerState>(PlayerNotifier.new);
+
+enum PodcastSleepTimer { off, min15, min30, endOfEpisode }
+
+class PodcastPlaybackPrefs {
+  const PodcastPlaybackPrefs({
+    this.skipSilences = true,
+    this.sleepTimer = PodcastSleepTimer.off,
+    this.autoplaySimilar = true,
+  });
+
+  final bool skipSilences;
+  final PodcastSleepTimer sleepTimer;
+  final bool autoplaySimilar;
+
+  PodcastPlaybackPrefs copyWith({
+    bool? skipSilences,
+    PodcastSleepTimer? sleepTimer,
+    bool? autoplaySimilar,
+  }) {
+    return PodcastPlaybackPrefs(
+      skipSilences: skipSilences ?? this.skipSilences,
+      sleepTimer: sleepTimer ?? this.sleepTimer,
+      autoplaySimilar: autoplaySimilar ?? this.autoplaySimilar,
+    );
+  }
+}
+
+class PodcastPlaybackPrefsNotifier extends Notifier<PodcastPlaybackPrefs> {
+  @override
+  PodcastPlaybackPrefs build() => const PodcastPlaybackPrefs();
+
+  void setSkipSilences(bool value) {
+    state = state.copyWith(skipSilences: value);
+  }
+
+  void setSleepTimer(int index) {
+    state = state.copyWith(
+      sleepTimer: PodcastSleepTimer.values[index.clamp(
+        0,
+        PodcastSleepTimer.values.length - 1,
+      )],
+    );
+  }
+
+  void setAutoplaySimilar(bool value) {
+    state = state.copyWith(autoplaySimilar: value);
+  }
+}
+
+final podcastPlaybackPrefsProvider =
+    NotifierProvider<PodcastPlaybackPrefsNotifier, PodcastPlaybackPrefs>(
+  PodcastPlaybackPrefsNotifier.new,
+);
 
 class ForumEngagement {
   const ForumEngagement({
@@ -776,7 +1154,10 @@ class ForumEngagementNotifier extends Notifier<ForumEngagement> {
     return true;
   }
 
-  Future<bool> reportPost(String postId) async {
+  Future<bool> reportPost(
+    String postId, {
+    ForumReportReason? reason,
+  }) async {
     if (!_signedIn) return false;
     final next = {...state.reportedIds, postId};
     await _prefs.setForumReportedPostIds(next.toList());
@@ -784,7 +1165,27 @@ class ForumEngagementNotifier extends Notifier<ForumEngagement> {
     ref.read(analyticsProvider).track(
           'forum_report',
           tab: 'forum',
-          properties: {'post_id': postId},
+          properties: {
+            'post_id': postId,
+            if (reason != null) 'reason': reason.name,
+          },
+        );
+    ref.invalidate(forumFeedProvider);
+    return true;
+  }
+
+  Future<bool> reportUser(
+    String userId, {
+    ForumReportReason? reason,
+  }) async {
+    if (!_signedIn) return false;
+    ref.read(analyticsProvider).track(
+          'forum_report_user',
+          tab: 'forum',
+          properties: {
+            'user_id': userId,
+            if (reason != null) 'reason': reason.name,
+          },
         );
     return true;
   }

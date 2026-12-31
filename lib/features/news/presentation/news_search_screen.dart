@@ -83,7 +83,9 @@ class _NewsSearchScreenState extends ConsumerState<NewsSearchScreen> {
         ),
       ),
       body: results.when(
-        loading: () => const MetricsLoadingState(label: 'Searching'),
+        loading: () => const MetricsLoadingState(
+              skeleton: MetricsLoadingSkeleton.top10,
+            ),
         error: (_, _) => MetricsErrorState(
           message: 'Search could not be loaded.',
           onRetry: () => ref.invalidate(newsSearchResultsProvider),

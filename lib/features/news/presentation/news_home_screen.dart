@@ -46,8 +46,6 @@ class NewsHomeScreen extends ConsumerWidget {
       _ => const BouncingScrollPhysics(),
     };
 
-    final forumOff =
-        GoRouterState.of(context).uri.queryParameters['notice'] == 'forum-off';
     final updatedAt = feed.asData?.value.isNotEmpty == true
         ? feed.asData!.value
             .map((story) => story.publishedAt)
@@ -108,7 +106,9 @@ class NewsHomeScreen extends ConsumerWidget {
                 await ref.read(top10Provider.future);
               },
               child: feed.when(
-                loading: () => const MetricsLoadingState(label: 'Loading Top 10'),
+                loading: () => const MetricsLoadingState(
+                      skeleton: MetricsLoadingSkeleton.top10,
+                    ),
                 error: (error, _) => MetricsErrorState(
                   message: 'The Top 10 could not be loaded.',
                   onRetry: () => ref.invalidate(top10Provider),
@@ -123,24 +123,6 @@ class NewsHomeScreen extends ConsumerWidget {
                       MetricsSpacing.giant,
                     ),
                     children: [
-                      if (forumOff)
-                        Padding(
-                          padding:
-                              const EdgeInsets.only(bottom: MetricsSpacing.lg),
-                          child: Material(
-                            color: colors.bgSubtle,
-                            borderRadius: MetricsRadius.lgAll,
-                            child: const ListTile(
-                              title: MetricsText(
-                                'Forum is currently unavailable.',
-                              ),
-                              subtitle: MetricsText(
-                                'You can keep reading News.',
-                                tone: MetricsTextTone.secondary,
-                              ),
-                            ),
-                          ),
-                        ),
                       if (!dismissed)
                         banner.maybeWhen(
                           data: (value) {
@@ -184,7 +166,7 @@ class NewsHomeScreen extends ConsumerWidget {
                       TextButton(
                         onPressed: () => context.push('/news/all'),
                         child: const MetricsText(
-                          'See all news',
+                          'All news',
                           variant: MetricsTextVariant.labelLarge,
                           tone: MetricsTextTone.link,
                         ),

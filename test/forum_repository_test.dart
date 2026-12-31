@@ -26,6 +26,7 @@ void main() {
       followingOnly: false,
       followedIds: const {},
       blockedIds: const {},
+      hiddenPostIds: const {},
     );
     final replies = await repository.fetchReplies(post.id);
     final restored = MockForumRepository(prefs);

@@ -1,3 +1,4 @@
+import 'package:chucker_flutter/chucker_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,14 +19,13 @@ import '../features/news/presentation/saved_stories_screen.dart';
 import '../features/podcasts/presentation/player_screen.dart';
 import '../features/podcasts/presentation/podcasts_home_screen.dart';
 import '../features/podcasts/presentation/show_screen.dart';
+import '../features/settings/presentation/display_settings_screen.dart';
+import '../features/settings/presentation/notifications_settings_screen.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
-import '../features/shell/domain/app_config.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/videos/presentation/videos_feed_screen.dart';
 import 'providers.dart';
-
-final _rootKey = GlobalKey<NavigatorState>();
 
 class _RouterRefresh extends ChangeNotifier {
   void ping() => notifyListeners();
@@ -44,7 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final onboardingComplete = ref.read(authProvider).onboardingComplete;
 
   return GoRouter(
-    navigatorKey: _rootKey,
+    navigatorKey: ChuckerFlutter.navigatorKey,
     refreshListenable: refresh,
     initialLocation: onboardingComplete ? '/news' : '/welcome',
     redirect: (context, state) {
@@ -55,29 +55,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!auth.onboardingComplete && !loggingIn) {
         return '/welcome';
       }
-      final config = ref.read(remoteConfigProvider).asData?.value ??
-          AppRemoteConfig.phase3Fallback;
-      if (!config.forumEnabled && state.matchedLocation.startsWith('/forum')) {
-        return '/news?notice=forum-off';
-      }
       return null;
     },
     routes: [
       GoRoute(
         path: '/welcome',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => const WelcomeScreen(),
       ),
       GoRoute(
         path: '/auth',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => SignInScreen(
           reason: state.uri.queryParameters['reason'],
         ),
       ),
       GoRoute(
         path: '/categories',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => CategoryPickerScreen(
           fromSettings: state.uri.queryParameters['from'] == 'settings',
         ),
@@ -189,17 +184,29 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => const ProfileScreen(),
       ),
       GoRoute(
         path: '/settings',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'display',
+            parentNavigatorKey: ChuckerFlutter.navigatorKey,
+            builder: (context, state) => const DisplaySettingsScreen(),
+          ),
+          GoRoute(
+            path: 'notifications',
+            parentNavigatorKey: ChuckerFlutter.navigatorKey,
+            builder: (context, state) => const NotificationsSettingsScreen(),
+          ),
+        ],
       ),
       GoRoute(
         path: '/saved',
-        parentNavigatorKey: _rootKey,
+        parentNavigatorKey: ChuckerFlutter.navigatorKey,
         builder: (context, state) => const SavedStoriesScreen(),
       ),
     ],

@@ -5,7 +5,7 @@ import '../tokens/metrics_radius.dart';
 import '../tokens/metrics_spacing.dart';
 import 'metrics_text.dart';
 
-enum MetricsButtonVariant { primary, secondary, ghost, brand }
+enum MetricsButtonVariant { primary, secondary, ghost, brand, destructive }
 
 class MetricsButton extends StatelessWidget {
   const MetricsButton({
@@ -47,6 +47,11 @@ class MetricsButton extends StatelessWidget {
       MetricsButtonVariant.ghost => (
           Colors.transparent,
           enabled ? colors.textLink : colors.textDisabled,
+          null,
+        ),
+      MetricsButtonVariant.destructive => (
+          enabled ? MetricsPrimitives.red600 : colors.bgDisabled,
+          enabled ? MetricsPrimitives.gray0 : colors.textDisabled,
           null,
         ),
     };

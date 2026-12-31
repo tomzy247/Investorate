@@ -50,6 +50,7 @@ class MetricsText extends StatelessWidget {
     this.textAlign,
     this.fontWeight,
     this.letterSpacing,
+    this.fontSize,
   });
 
   final String data;
@@ -61,6 +62,7 @@ class MetricsText extends StatelessWidget {
   final TextAlign? textAlign;
   final FontWeight? fontWeight;
   final double? letterSpacing;
+  final double? fontSize;
 
   static TextStyle styleOf(
     BuildContext context, {
@@ -69,6 +71,7 @@ class MetricsText extends StatelessWidget {
     Color? color,
     FontWeight? fontWeight,
     double? letterSpacing,
+    double? fontSize,
   }) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
@@ -97,6 +100,7 @@ class MetricsText extends StatelessWidget {
       color: color ?? _toneColor(colors, tone ?? _defaultTone(variant)),
       fontWeight: fontWeight,
       letterSpacing: letterSpacing,
+      fontSize: fontSize,
     );
   }
 
@@ -114,6 +118,7 @@ class MetricsText extends StatelessWidget {
         color: color,
         fontWeight: fontWeight,
         letterSpacing: letterSpacing,
+        fontSize: fontSize,
       ),
     );
   }

@@ -35,6 +35,30 @@ class AppRemoteConfig {
   List<AppTabConfig> get enabledTabs =>
       tabs.where((tab) => tab.enabled).toList(growable: false);
 
+  /// Remote config may disable modules still shipped in the app; keep them visible.
+  static List<AppTabConfig> mergeWithProductTabs(List<AppTabConfig> remote) {
+    final remoteById = {for (final tab in remote) tab.id: tab};
+    return phase3Fallback.tabs.map((fallback) {
+      final fromApi = remoteById[fallback.id];
+      final forceVisible = fallback.id == AppTabId.videos ||
+          fallback.id == AppTabId.forum;
+      if (fromApi == null) {
+        return AppTabConfig(
+          id: fallback.id,
+          label: fallback.label,
+          enabled: forceVisible || fallback.enabled,
+          permanent: fallback.permanent,
+        );
+      }
+      return AppTabConfig(
+        id: fromApi.id,
+        label: fromApi.label,
+        enabled: forceVisible ? true : fromApi.enabled,
+        permanent: fromApi.permanent,
+      );
+    }).toList(growable: false);
+  }
+
   static const phase1Fallback = phase2Fallback;
   static const phase2Fallback = phase3Fallback;
 

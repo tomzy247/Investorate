@@ -19,8 +19,15 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final config = ref.watch(remoteConfigProvider).asData?.value ??
+    final raw = ref.watch(remoteConfigProvider).asData?.value ??
         AppRemoteConfig.phase3Fallback;
+    final config = AppRemoteConfig(
+      tabs: AppRemoteConfig.mergeWithProductTabs(raw.tabs),
+      minSupportedVersion: raw.minSupportedVersion,
+      headlineMaxLength: raw.headlineMaxLength,
+      summaryMaxParagraphs: raw.summaryMaxParagraphs,
+      forumCharacterLimit: raw.forumCharacterLimit,
+    );
     final tabs = config.enabledTabs;
     final path = metricsCurrentPath(context);
     final hideMiniPlayer =

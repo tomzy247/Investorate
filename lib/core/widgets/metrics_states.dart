@@ -1,28 +1,37 @@
 import 'package:flutter/material.dart';
 
-import '../tokens/metrics_colors.dart';
 import '../tokens/metrics_spacing.dart';
 import 'metrics_button.dart';
+import 'metrics_skeleton.dart';
 import 'metrics_text.dart';
 
-class MetricsLoadingState extends StatelessWidget {
-  const MetricsLoadingState({super.key, this.label = 'Loading'});
+enum MetricsLoadingSkeleton {
+  top10,
+  article,
+  videos,
+  forum,
+  podcasts,
+  generic,
+}
 
-  final String label;
+class MetricsLoadingState extends StatelessWidget {
+  const MetricsLoadingState({
+    super.key,
+    this.skeleton = MetricsLoadingSkeleton.generic,
+  });
+
+  final MetricsLoadingSkeleton skeleton;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(color: colors.bgAccent),
-          const SizedBox(height: MetricsSpacing.lg),
-          MetricsText(label),
-        ],
-      ),
-    );
+    return switch (skeleton) {
+      MetricsLoadingSkeleton.top10 => const MetricsTop10Skeleton(),
+      MetricsLoadingSkeleton.article => const MetricsArticleSkeleton(),
+      MetricsLoadingSkeleton.videos => const MetricsVideoFeedSkeleton(),
+      MetricsLoadingSkeleton.forum => const MetricsForumFeedSkeleton(),
+      MetricsLoadingSkeleton.podcasts => const MetricsPodcastsHomeSkeleton(),
+      MetricsLoadingSkeleton.generic => const MetricsGenericSkeleton(),
+    };
   }
 }
 

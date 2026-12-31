@@ -6,7 +6,9 @@ import '../../../app/providers.dart';
 import '../../../core/tokens/metrics_colors.dart';
 import '../../../core/tokens/metrics_spacing.dart';
 import '../../../core/widgets/metrics_button.dart';
+import '../../../core/widgets/metrics_snackbar.dart';
 import '../../../core/widgets/metrics_text.dart';
+import '../../../core/widgets/metrics_ticker_chip.dart';
 
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
@@ -23,44 +25,58 @@ class WelcomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: MetricsSpacing.sm,
-                  vertical: MetricsSpacing.xs,
-                ),
-                color: colors.bgHighlight,
-                child: const MetricsText(
-                  'NAIRAMETRICS',
-                  variant: MetricsTextVariant.labelMedium,
-                  tone: MetricsTextTone.onHighlight,
-                ),
+              const Wrap(
+                spacing: MetricsSpacing.sm,
+                runSpacing: MetricsSpacing.sm,
+                children: [
+                  MetricsTickerChip(ticker: 'NGXASI', change: 2.35),
+                  MetricsTickerChip(ticker: 'MTNN', change: -1.12),
+                ],
               ),
-              const SizedBox(height: MetricsSpacing.lg),
+              const SizedBox(height: 24),
               const MetricsText(
                 'METRICS',
                 variant: MetricsTextVariant.displayLarge,
                 tone: MetricsTextTone.onBrand,
+                fontWeight: FontWeight.w700,
+                fontSize: 36,
               ),
               const SizedBox(height: MetricsSpacing.md),
               MetricsText(
-                'The day’s important financial news, in minutes.',
+                'Markets, money and business news from Nairametrics. '
+                'Read, watch and listen in one app.',
                 variant: MetricsTextVariant.bodyLarge,
                 color: colors.textOnBrand.withValues(alpha: 0.86),
               ),
-              const Spacer(),
+              const SizedBox(height: MetricsSpacing.xxl),
               MetricsButton(
-                label: 'Continue as guest',
-                variant: MetricsButtonVariant.primary,
-                onPressed: () async {
-                  await ref.read(authProvider.notifier).continueAsGuest();
-                  if (context.mounted) context.go('/news');
-                },
+                label: 'Create account',
+                onPressed: () => context.push('/auth'),
               ),
               const SizedBox(height: MetricsSpacing.md),
               MetricsButton(
-                label: 'Sign in or create account',
+                label: 'Sign in',
                 variant: MetricsButtonVariant.secondary,
                 onPressed: () => context.push('/auth'),
+              ),
+              // const SizedBox(height: MetricsSpacing.sm),
+              Center(
+                child: TextButton(
+                  onPressed: () async {
+                    await ref.read(authProvider.notifier).continueAsGuest();
+                    if (!context.mounted) return;
+                    showMetricsSnackBar(
+                      context,
+                      'Continuing without an account.',
+                    );
+                    context.go('/news');
+                  },
+                  child: const MetricsText(
+                    'Continue without an account',
+                    variant: MetricsTextVariant.labelLarge,
+                    tone: MetricsTextTone.onBrand,
+                  ),
+                ),
               ),
             ],
           ),

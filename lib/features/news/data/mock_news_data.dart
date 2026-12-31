@@ -35,9 +35,13 @@ final mockStories = <Story>[
     ticker: 'DANGCEM',
     tickerChange: 8.04,
     keyNumbers: const [
-      KeyNumber(label: 'Move', value: '+8.04%'),
-      KeyNumber(label: 'Dividend', value: '₦30'),
-      KeyNumber(label: '52-week', value: 'High'),
+      KeyNumber(
+        label: 'Share price',
+        value: '₦712.00',
+        changePercent: 8.04,
+      ),
+      KeyNumber(label: 'Final dividend', value: '₦30.00'),
+      KeyNumber(label: '52-week high', value: '₦712.00'),
     ],
   ),
   Story(
@@ -45,7 +49,7 @@ final mockStories = <Story>[
     rank: 2,
     category: NewsCategory.economy,
     publishedAt: _hoursAgo(4),
-    headline: 'Naira steadies near 1,480/\$ as official window liquidity improves',
+    headline: 'Naira firms to ₦1,482/\$ as CBN clears FX backlog',
     summary: const [
       'The naira held a tighter range after the CBN sold dollars to authorised dealers for a second day.',
       'Importers said lead times for raw materials improved slightly, though retail FX demand remains high.',
@@ -90,7 +94,8 @@ final mockStories = <Story>[
     rank: 4,
     category: NewsCategory.markets,
     publishedAt: _hoursAgo(6),
-    headline: 'NGX All-Share Index gains as banking stocks lead rebound',
+    headline:
+        'Banking stocks lead NGX gains as Access, Zenith rise',
     summary: const [
       'Bank shares recovered after two sessions of profit-taking, lifting the broader market.',
       'Turnover improved as local institutions returned to large-cap names.',

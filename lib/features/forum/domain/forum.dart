@@ -1,3 +1,14 @@
+enum ForumReportReason {
+  spam('Spam or misleading links'),
+  scam('Scam or market manipulation'),
+  harassment('Harassment or hate'),
+  falseInfo('False information'),
+  other('Something else');
+
+  const ForumReportReason(this.label);
+  final String label;
+}
+
 class ForumUser {
   const ForumUser({
     required this.id,
@@ -5,6 +16,12 @@ class ForumUser {
     required this.handle,
     required this.bio,
     required this.followerCount,
+    this.followingCount = 0,
+    this.postCount,
+    this.joinedAt,
+    this.disclosedHolds = const [],
+    this.verified = false,
+    this.role,
   });
 
   final String id;
@@ -12,6 +29,14 @@ class ForumUser {
   final String handle;
   final String bio;
   final int followerCount;
+  final int followingCount;
+  final int? postCount;
+  final DateTime? joinedAt;
+  final List<String> disclosedHolds;
+  final bool verified;
+  final String? role;
+
+  String get subtitle => role ?? bio;
 }
 
 class ForumPost {

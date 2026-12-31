@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/models/category.dart';
+import '../../../core/tokens/metrics_colors.dart';
 import '../../../core/tokens/metrics_spacing.dart';
 import '../../../core/widgets/metrics_button.dart';
 import '../../../core/widgets/metrics_chip.dart';
+import '../../../core/widgets/metrics_snackbar.dart';
 import '../../../core/widgets/metrics_text.dart';
 
 class CategoryPickerScreen extends ConsumerStatefulWidget {
@@ -28,63 +30,136 @@ class _CategoryPickerScreenState extends ConsumerState<CategoryPickerScreen> {
     _selected = {...ref.read(authProvider).categories};
   }
 
+  void _handleBack() {
+    if (context.canPop()) {
+      context.pop();
+    } else if (widget.fromSettings) {
+      context.go('/settings');
+    } else {
+      context.go('/auth');
+    }
+  }
+
+  Future<void> _save() async {
+    await ref.read(authProvider.notifier).saveCategories(_selected.toList());
+    if (!mounted) return;
+    showMetricsSnackBar(context, 'Your categories were saved.');
+    if (widget.fromSettings) {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/settings');
+      }
+    } else {
+      context.go('/news');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final count = _selected.length;
+    final countLabel = count == 1 ? '1 selected' : '$count selected';
+
     return Scaffold(
-      appBar: AppBar(
-        title: MetricsText(
-          widget.fromSettings ? 'Categories' : 'Pick your categories',
-          variant: MetricsTextVariant.headlineSmall,
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(MetricsSpacing.xxl),
+      backgroundColor: colors.bgCanvas,
+      body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const MetricsText(
-              'Choose the topics that should shape Your Top 10. You can change this later in Settings.',
-              tone: MetricsTextTone.secondary,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: IconButton(
+                tooltip: 'Back',
+                onPressed: _handleBack,
+                icon: Icon(Icons.arrow_back, color: colors.iconPrimary),
+              ),
             ),
-            const SizedBox(height: MetricsSpacing.xxl),
-            Wrap(
-              spacing: MetricsSpacing.sm,
-              runSpacing: MetricsSpacing.sm,
-              children: [
-                for (final category in kAppCategories)
-                  MetricsChip(
-                    label: category.label,
-                    selected: _selected.contains(category.label),
-                    onTap: () {
-                      setState(() {
-                        if (!_selected.add(category.label)) {
-                          _selected.remove(category.label);
-                        }
-                      });
-                    },
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  MetricsSpacing.lg,
+                  MetricsSpacing.md,
+                  MetricsSpacing.lg,
+                  MetricsSpacing.xxl,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.fromSettings) ...[
+                      const MetricsText(
+                        'Categories',
+                        variant: MetricsTextVariant.headlineLarge,
+                      ),
+                      const SizedBox(height: MetricsSpacing.md),
+                      const MetricsText(
+                        'Stories from these categories get a boost in Your '
+                        'Top 10. Pick at least one.',
+                        variant: MetricsTextVariant.bodyLarge,
+                        tone: MetricsTextTone.secondary,
+                      ),
+                    ] else ...[
+                      const MetricsText(
+                        'What do you want to follow?',
+                        variant: MetricsTextVariant.headlineLarge,
+                      ),
+                      const SizedBox(height: MetricsSpacing.md),
+                      const MetricsText(
+                        'Your Top 10 gives these a boost. You can change them '
+                        'anytime in Settings.',
+                        variant: MetricsTextVariant.bodyLarge,
+                        tone: MetricsTextTone.secondary,
+                      ),
+                    ],
+                    const SizedBox(height: MetricsSpacing.xxxl),
+                    Wrap(
+                      spacing: MetricsSpacing.md,
+                      runSpacing: MetricsSpacing.md,
+                      children: [
+                        for (final category in kAppCategories)
+                          MetricsChip(
+                            label: category.label,
+                            selected: _selected.contains(category.label),
+                            brandWhenSelected: true,
+                            onTap: () {
+                              setState(() {
+                                if (!_selected.add(category.label)) {
+                                  _selected.remove(category.label);
+                                }
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                MetricsSpacing.lg,
+                MetricsSpacing.md,
+                MetricsSpacing.lg,
+                MetricsSpacing.xxl,
+              ),
+              child: Column(
+                children: [
+                  if (!widget.fromSettings) ...[
+                    MetricsText(
+                      countLabel,
+                      variant: MetricsTextVariant.bodySmall,
+                      tone: MetricsTextTone.secondary,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: MetricsSpacing.md),
+                  ],
+                  MetricsButton(
+                    label: widget.fromSettings ? 'Save changes' : 'Continue',
+                    variant: MetricsButtonVariant.brand,
+                    onPressed: _selected.isEmpty ? null : _save,
                   ),
-              ],
-            ),
-            const Spacer(),
-            MetricsButton(
-              label: widget.fromSettings ? 'Save categories' : 'Continue',
-              onPressed: _selected.isEmpty
-                  ? null
-                  : () async {
-                      await ref
-                          .read(authProvider.notifier)
-                          .saveCategories(_selected.toList());
-                      if (!context.mounted) return;
-                      if (widget.fromSettings) {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/settings');
-                        }
-                      } else {
-                        context.go('/news');
-                      }
-                    },
+                ],
+              ),
             ),
           ],
         ),
